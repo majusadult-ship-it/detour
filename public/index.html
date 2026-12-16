@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detour</title>
+<meta name="theme-color" content="#0a4d42">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --paper: #edf1ee;
+    --ink: #14201c;
+    --muted: #55645e;
+    --line: #cdd8d2;
+    --route: #0f6b5c;
+    --route-dark: #0a4d42;
+    --stop: #b4531a;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #101a17;
+      --ink: #e6efea;
+      --muted: #8fa39a;
+      --line: #263631;
+      --route: #3fb59e;
+      --route-dark: #7fd6c3;
+      --stop: #e08a55;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--route); outline-offset: 2px; }
+
+  header {
+    display: flex; gap: 20px; align-items: center; flex-wrap: wrap;
+    padding: 16px clamp(16px, 4vw, 48px);
+    border-bottom: 2px solid var(--ink);
+  }
+  .brand {
+    font: 700 28px/1 Georgia, "Iowan Old Style", Palatino, serif;
+    letter-spacing: -0.02em; text-decoration: none;
+  }
+  .brand span { color: var(--route); }
+  form { flex: 1 1 320px; display: flex; max-width: 640px; }
+  input[type=search] {
+    flex: 1; min-width: 0; padding: 10px 14px; font: inherit;
+    color: var(--ink); background: transparent;
+    border: 2px solid var(--ink); border-right: 0; border-radius: 6px 0 0 6px;
+  }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer;
+    padding: 10px 20px; color: #fff; background: var(--route-dark);
+    border: 2px solid var(--ink); border-radius: 0 6px 6px 0;
+  }
+  button:hover { background: var(--route); }
+
+  main { padding: 24px clamp(16px, 4vw, 48px) 64px; max-width: 1100px; }
+  .status { color: var(--muted); }
+  .status.error { color: var(--stop); font-weight: 600; }
+
+  .results { list-style: none; margin: 0; padding: 0; }
+  .results li { border-bottom: 1px solid var(--line); }
+  .row {
+    display: grid; grid-template-columns: minmax(140px, 240px) 1fr; gap: 16px;
+    padding: 14px 0; text-decoration: none;
+  }
+  .thumb { position: relative; aspect-ratio: 16 / 9; background: var(--line); border-radius: 6px; overflow: hidden; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .dur {
+    position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 3px;
+    background: rgba(0,0,0,.8); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums;
+  }
+  .row h2 { margin: 0 0 4px; font: 600 18px/1.3 Georgia, "Iowan Old Style", Palatino, serif; }
+  .row:hover h2 { color: var(--route); text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 14px; }
+
+  .watch video {
+    width: 100%; max-height: 72vh; background: #000; border-radius: 6px; display: block;
+  }
+  .watch h1 { margin: 16px 0 4px; font: 700 26px/1.25 Georgia, "Iowan Old Style", Palatino, serif; }
+  .watch pre {
+    white-space: pre-wrap; word-break: break-word; font: inherit;
+    margin: 16px 0 0; padding-top: 16px; border-top: 1px solid var(--line); max-width: 72ch;
+  }
+  .back { display: inline-block; margin-bottom: 12px; color: var(--route-dark); font-weight: 600; }
+
+  @media (max-width: 520px) { .row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="#/">Det<span>our</span></a>
+  <form id="search" role="search">
+    <input type="search" id="q" placeholder="Search videos" aria-label="Search videos" autocomplete="off">
+    <button type="submit">Search</button>
+  </form>
+</header>
+<main id="view" aria-live="polite"></main>
+
+<script>
+const view = document.getElementById('view');
+const q = document.getElementById('q');
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'Something went wrong.');
+  return data;
+}
+
+document.getElementById('search').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const term = q.value.trim();
+  if (term) location.hash = '#/search/' + encodeURIComponent(term);
+});
+
+async function showSearch(term) {
+  q.value = term;
+  document.title = term + ' – Detour';
+  view.innerHTML = '<p class="status">Searching…</p>';
+  try {
+    const { results } = await getJSON('/api/search?q=' + encodeURIComponent(term));
+    if (!results.length) {
+      view.innerHTML = '<p class="status">No videos found. Try different words.</p>';
+      return;
+    }
+    view.innerHTML = '<ul class="results">' + results.map((v) => `
+      <li><a class="row" href="#/watch/${esc(v.id)}">
+        <div class="thumb"><img src="${esc(v.thumb)}" alt="" loading="lazy">
+          ${v.duration ? `<span class="dur">${esc(v.duration)}</span>` : ''}</div>
+        <div><h2>${esc(v.title)}</h2>
+          <div class="meta">${esc(v.channel)}</div>
+          <div class="meta">${esc([v.views, v.published].filter(Boolean).join(', '))}</div></div>
+      </a></li>`).join('') + '</ul>';
+  } catch (err) {
+    view.innerHTML = `<p class="status error">${esc(err.message)}</p>`;
+  }
+}
+
+async function showWatch(id) {
+  view.innerHTML = `
+    <div class="watch">
+      <a class="back" href="javascript:history.back()">Back to results</a>
+      <video id="player" controls autoplay playsinline src="/stream/${esc(id)}"></video>
+      <h1 id="title">Loading…</h1>
+      <div class="meta" id="by"></div>
+      <pre id="desc"></pre>
+    </div>`;
+  const player = document.getElementById('player');
+  player.addEventListener('error', () => {
+    document.getElementById('by').innerHTML = '<span class="status error">This video could not be streamed. It may be age-restricted, private or region-locked.</span>';
+  });
+  try {
+    const v = await getJSON('/api/video/' + encodeURIComponent(id));
+    document.title = v.title + ' – Detour';
+    document.getElementById('title').textContent = v.title;
+    document.getElementById('by').textContent = [v.channel, v.views ? Number(v.views).toLocaleString() + ' views' : ''].filter(Boolean).join(', ');
+    document.getElementById('desc').textContent = v.description;
+  } catch (err) {
+    document.getElementById('title').textContent = 'Video';
+  }
+}
+
+function route() {
+  const parts = location.hash.replace(/^#\/?/, '').split('/');
+  if (parts[0] === 'watch' && parts[1]) return showWatch(parts[1]);
+  if (parts[0] === 'search' && parts[1]) return showSearch(decodeURIComponent(parts.slice(1).join('/')));
+  document.title = 'Detour';
+  view.innerHTML = '<p class="status">Search for a video to start watching.</p>';
+}
+addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>
