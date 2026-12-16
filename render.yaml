@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: detour
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: ACCESS_KEY
+        generateValue: true

@@ -1,0 +1,17 @@
+{
+  "name": "detour",
+  "version": "1.0.0",
+  "description": "A self-hosted YouTube viewer that streams everything through your own server.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "latest",
+    "youtubei.js": "latest"
+  }
+}
